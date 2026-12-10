@@ -1,0 +1,141 @@
+\documentclass[10pt,conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{cite}
+
+\title{Can Skill Text Predict Copying?\\A Temporal Study of Agent Skills on GitHub}
+\author{\IEEEauthorblockN{Anonymous Authors}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Agent skills are natural-language instructions that coding agents load from repositories. Their distribution has no central package manager: developers can copy a \texttt{SKILL.md} into another project. We ask whether attributes of a skill's text predict such copying. Starting from the July 2026 GitSkills snapshot, we sampled 150,000 distinct texts, dated their repository occurrences using GitHub histories, and counted exact copies by a different repository owner within 60 days of first observed appearance. We excluded repositories collecting skills in bulk. On a holdout of 20,564 skills from previously unseen owners, a logistic regression using 22 text attributes achieved ROC AUC 0.645 (95\% CI 0.624--0.666). Text improved on size alone (AUC 0.595) and added 0.066 AUC to the planned origin-repository control. A later analysis including snapshot popularity found an additional 0.049 AUC from text. Surface-form writing attributes carried the strongest signal. The associations are modest; copying does not establish use or quality.
+\end{abstract}
+
+\begin{IEEEkeywords}
+agent skills, software reuse, mining software repositories, GitSkills
+\end{IEEEkeywords}
+
+\section{Introduction}
+An agent skill is a folder of instructions and optional resources whose \texttt{SKILL.md} describes when and how an AI coding agent should perform a task \cite{agentskills_spec}. Unlike a library installed through a package manager, a skill can spread as a direct file copy. The GitSkills dataset records 3.8 million occurrences in public GitHub repositories, roughly half of them verbatim copies \cite{gitskills2027}. Yet the presence of identical files says little about when they appeared, who copied them, or whether characteristics of the instructions themselves distinguish texts that travel from those that remain local.
+
+We study \emph{observed exact reuse}: a distinct text first seen in one owner's repository and later found in another owner's repository. We ask: \textbf{RQ1:} Do properties of a skill's text predict whether another owner copies it within a fixed period? \textbf{RQ2:} Which properties carry the predictive signal, and in what direction? This question concerns future copying, rather than task performance or intrinsic quality. Prior work has examined code duplication \cite{lopes2017dejavu}, evolving prompts in repositories \cite{tafreshipour2025prompting}, and barriers to skill reuse \cite{zhang2026keepskillsreuse}; the temporal relationship between a skill's text and its exact propagation remains less clear.
+
+Our contribution is a time-aware reuse label for a large sample of GitSkills, together with an origin-owner-disjoint predictive evaluation and an analysis of textual signal. The text model ranks copied skills above uncopied skills moderately well (AUC 0.645), adds information beyond measured repository context, and remains above chance across alternative observation windows and a temporal split. Writing-style attributes contribute more than Markdown structure or code formatting. We record the source revision and measurement procedure to support reproduction.
+
+\section{Study Design}
+\subsection{Data and outcome}
+We use the July 2026 GitSkills Parquet release, pinned to revision \texttt{ebab17454a7c\allowbreak 236f8f26b183\allowbreak 567f1a126f42e3f8}; the underlying dataset is archived on Zenodo \cite{gitskills2027,gitskills_zenodo}. It contains 3,797,117 \texttt{SKILL.md} occurrences and 1,877,981 distinct contents. We define a bulk aggregator as a repository holding at least 100 distinct skill contents (2,867 repositories). Excluding texts found only in aggregators leaves 1,163,728 distinct texts; a deterministic random sample of 150,000 has 223,261 occurrences outside aggregators. GitHub file histories yielded dates for 198,579 of these occurrences (88.9\%). For each path we use the earliest observed commit among the latest 500 path-touching commits whose content matches the skill, bounded below by repository creation. Consequently, first appearance is \emph{first observed}, not necessarily original authorship.
+
+The unit of analysis is a \emph{distinct file content}, rather than a repository or a path. This choice avoids counting the same text several times as independent training examples, while retaining each occurrence to construct its history. We use exact content identity because the question is whether a particular set of instructions circulates unchanged. A developer who adapts a copied skill creates a different content in this study. Of the sampled non-aggregator occurrences, 20,934 belonged to repositories no longer accessible during dating; other failures included missing files and histories in which the sampled hash could not be found. Undated occurrences cannot establish $T_0$ or a positive outcome, so some labels may be false negatives.
+
+For a text, $T_0$ is its earliest dated non-aggregator occurrence and the owner of that repository is its \emph{origin owner}. The binary outcome is one if a matching occurrence in another owner's non-aggregator repository arrives in $[T_0,T_0+W]$. We ignore self-copies and undated occurrences. We choose $W$ on development data by a prespecified rule: the shortest of 30, 60, and 90 days covering at least 80\% of first cross-owner copies among texts observed for 90 days. The rule selected 60 days (89.7\% coverage, versus 73.5\% at 30 days). Only texts with $T_0$ no later than 60 days before the July 9 snapshot are eligible. We cap each origin owner at 50 texts before splitting, leaving 48,299 eligible development texts and 20,564 holdout texts.
+
+\subsection{Features and evaluation}
+We derive 27 attributes from the identical \texttt{SKILL.md} content: size (7), writing style (3), Markdown structure (7), code (3), links (2), and front matter (5). This selection draws on work measuring text and code readability in developer documentation \cite{tang2023documentation,gao2023readme}, studies of README structure and links \cite{liu2022readme,wang2023readme}, and the skill format's name and description requirements \cite{agentskills_spec,zhang2026keepskillsreuse}. Sentence and character-length measures are simple ingredients of traditional readability formulas \cite{coleman1975readability}; our individual counts are \emph{not} validated readability or quality scores. All counts use regular expressions on raw Markdown, including code, and the lexical-diversity attribute is the type--token ratio (unique words divided by words). This ratio is sensitive to text length \cite{mccarthy2010lexical}. Five redundant attributes are dropped for scale-sensitive models, leaving 22 in the selected model. Features of a representative occurrence and any subsequent copy counts are excluded because they could encode the outcome.
+
+A separate control describes the origin repository's age at $T_0$, the file path, and whether it is a fork; repository language and license come from the July snapshot. We also add stars and forks counts from that snapshot. The intended popularity-at-$T_0$ history was unavailable from the API. Because several repository attributes can postdate $T_0$, both repository controls are \emph{retrospective comparisons}, not deployable prospective models; incremental AUC does not remove all confounding by visibility or provenance.
+
+We separate origin owners before exploration or training: 70\% for development and 30\% for a holdout, stratifying by the owner's number of texts. No content hash or owner crosses the split, avoiding a common form of leakage between related examples \cite{kaufman2012leakage}. Development validation uses three repetitions of three owner-grouped, stratified folds. Seven default algorithms receive an initial comparison; the three leading algorithms undergo a ten-configuration search with six outer and three inner grouped folds. The prespecified tie rule selects the fastest among configurations without a significant AUC difference (Nadeau--Bengio correction and Holm adjustment \cite{nadeau2003inference,holm1979simple}). It selected default logistic regression over marginally higher-scoring boosted trees. Preprocessing, including imputation, log transforms of highly skewed counts, redundant-feature removal, encoding, and scaling, is fitted within each training fold. The planned models and threshold are frozen before evaluating the holdout.
+
+The development-only exploratory analysis found highly skewed counts and eight pairs of text attributes with Spearman correlation above 0.95. We kept genuine extreme files, transformed skewed attributes for scale-sensitive algorithms, and removed redundant attributes within those pipelines. This matters especially for the linear model: nearly identical measures of length can make coefficients unstable and obscure their interpretation. The final logistic model uses a standard preprocessing pipeline and no resampling. The rare positive class affects precision, but ROC AUC evaluates ranking across thresholds; we therefore supplement it with PR AUC and report the actual precision at a threshold chosen exclusively on development predictions.
+
+The primary measure is ROC AUC \cite{fawcett2006introduction}, with paired AUC differences and 95\% confidence intervals from 2,000 bootstrap resamples of origin owners. We additionally report PR AUC because only 7.8\% of eligible holdout texts are copied. A size-only model checks whether the text signal reduces to length; the repository-only and repository-plus-text models test incremental information. The text and original repository models were frozen before the single planned holdout evaluation. Because dated stars at $T_0$ were unavailable, we subsequently fitted a repository control with snapshot stars and forks and revisited only that comparison on the holdout; this analysis is post hoc. For RQ2 we permute feature families and individual attributes on 20,000 sampled holdout texts and examine logistic-model SHAP contributions \cite{lundberg2017unified}. We also rerun the text analysis for other windows, aggregator thresholds, fully dated occurrences, and skills appearing after an earlier training period.
+
+\section{Results}
+\subsection{Development-set choices}
+The 60-day window was selected before fitting the models: among development texts with 90 days of follow-up, the median time to first cross-owner copy was 10.5 days and 80\% were copied within 39.6 days. A 30-day window captured only 73.5\% of first copies, while 60 days captured 89.7\%. The corresponding eligibility rule leaves 68,863 texts across development and holdout. Just 7.7\% of eligible development texts have a dated cross-owner copy in the window.
+
+The initial comparison favored HistGradientBoosting and logistic regression. Table~\ref{tab:selection} shows the nested results for the three finalists. Tuned boosting reached the highest mean outer-fold AUC, 0.657, but its difference from default logistic regression was 0.012 with a 95\% interval spanning zero (approximately $[-0.004,0.028]$); the corrected comparisons did not identify a reliable winner. The preregistered tie rule selected the faster logistic model, with mean AUC 0.645. This choice also gives a compact, inspectable model for RQ2, although the selection protocol does not prove that linear relationships are inherently sufficient for all skill populations.
+
+\begin{table}[t]
+\caption{Development-set selection, mean ROC AUC in six outer folds. The selected configuration is in bold.}
+\label{tab:selection}
+\centering
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Algorithm & Default & Tuned \\
+\midrule
+HistGradientBoosting & 0.653 & 0.657 \\
+\textbf{Logistic regression} & \textbf{0.645} & 0.646 \\
+MLP & 0.630 & 0.638 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Prediction and incremental information (RQ1)}
+Table~\ref{tab:results} reports the held-out results. The text model scores a randomly selected copied text above a randomly selected uncopied text about 64.5\% of the time (ROC AUC 0.645, 95\% CI 0.624--0.666; Holm-adjusted bootstrap $p=0.002$ for AUC above 0.5). Its AUC exceeds size alone by 0.050 (95\% CI 0.033--0.069). The planned comparison adds text to the origin model without popularity: AUC rises from 0.617 to 0.683, a difference of 0.066 (95\% CI 0.047--0.084; Holm-adjusted $p=0.002$). In the later popularity control, adding text raises AUC from 0.685 to 0.734, a descriptive difference of 0.049 (95\% CI 0.035--0.063). Both repository comparisons are retrospective because language and license also come from the snapshot.
+
+\begin{table}[t]
+\caption{Holdout results: 20,564 texts, 10,386 origin owners, 7.8\% copied. CIs resample owners. The popularity models were added after the planned evaluation.}
+\label{tab:results}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Model & ROC AUC [95\% CI] & PR AUC \\
+\midrule
+Size only & 0.595 [0.573, 0.615] & 0.106 \\
+Text & 0.645 [0.624, 0.666] & 0.130 \\
+Origin & 0.617 [0.595, 0.638] & 0.111 \\
+Origin + text & 0.683 [0.661, 0.703] & 0.153 \\
+Origin + pop. & 0.685 [0.664, 0.704] & 0.199 \\
+Origin + pop. + text & 0.734 [0.714, 0.753] & 0.224 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The text model is a modest ranker, not a reliable yes/no selector. At a 0.07 threshold fixed from development predictions to maximize balanced accuracy, holdout recall is 71.3\% but precision is 10.6\% (1,137 true positives and 9,624 false positives). Its PR AUC of 0.130 is above the 0.078 prevalence baseline, yet most texts it flags are not copied.
+
+Table~\ref{tab:robustness} shows the alternative definitions. AUC stays above chance when the window, aggregator cutoff, and completeness of dating change. The no-exclusion variant raises the copied share to 12.5\%, compared with 7.8\% under the main definition, illustrating how bulk collections change the meaning and frequency of a positive case. For the temporal test we train on development texts appearing before April 14, 2026, then evaluate 6,031 holdout texts appearing later: AUC remains 0.634. Restricting the holdout to front-matter names absent from development yields 0.622. These checks support generalization within the observed GitSkills ecosystem, although different definitions change both the evaluated population and the outcome.
+
+\begin{table}[t]
+\caption{Text model under alternative definitions. The model is refitted on the corresponding development subset. The main CI uses 2,000 owner-bootstrap resamples; alternatives use 500.}
+\label{tab:robustness}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}lrrc@{}}
+\toprule
+Analysis & $n$ & Copied & ROC AUC [95\% CI] \\
+\midrule
+Main (60 d; 100) & 20,564 & 7.8\% & 0.645 [0.624, 0.666] \\
+30-day window & 28,464 & 5.7\% & 0.648 [0.628, 0.666] \\
+90-day window & 13,460 & 9.4\% & 0.633 [0.612, 0.656] \\
+Aggregator $\geq500$ & 20,648 & 9.0\% & 0.644 [0.624, 0.663] \\
+No aggregator filter & 20,694 & 12.5\% & 0.653 [0.635, 0.671] \\
+All copies dated & 19,862 & 5.5\% & 0.626 [0.600, 0.649] \\
+Later skills & 6,031 & 6.7\% & 0.634 [0.589, 0.681] \\
+Unseen names & 15,154 & 6.0\% & 0.622 [0.593, 0.651] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{What the text model uses (RQ2)}
+Permuting writing-style attributes together reduces AUC by 0.092 (95\% CI 0.071--0.109), compared with 0.047 for size, 0.035 for front matter, 0.022 for links, 0.020 for code, and 0.012 for Markdown structure. Style ranks first in all nine development folds. The leading individual attributes are sentence count (AUC drop 0.074), lexical diversity (0.040), words per sentence (0.037), average word length (0.028), and valid front matter (0.027).
+
+Conditional on the other model attributes, more sentences, longer sentences, longer words, and valid front matter raise the model's score; a higher type--token ratio and a missing description lower it. Univariate patterns can differ: longer descriptions, more headings, and more inline code accompany more copying when viewed alone, but their conditional model contributions point the other way. Correlated measures make these directions descriptive of model behavior, not effects of editing a skill. In the eligible development set, type--token ratio correlates strongly with word count (Spearman $\rho=-0.856$); its contribution cannot be read simply as an independent preference for repetitive wording. Sentence punctuation in code and Markdown may also be counted as prose. The evidence is compatible with transferable explanatory texts, but it cannot distinguish that account from templates, shared provenance, or AI-assisted authorship.
+
+For example, a simple development-set comparison finds 8.3\% copying among texts with valid front matter and 2.8\% among those without it. Likewise, copying rises from 5.0\% to 11.0\% between the shortest and longest character-count quartiles. These contrasts are descriptive: length, sentence count, vocabulary and metadata co-vary. In the multivariate model, a greater character count can contribute negatively once the amount of prose is held similar. We thus report the direction of a model contribution alongside the univariate association rather than turning either into advice to add or remove text.
+
+\section{Discussion and Threats to Validity}
+Dating copies changes how reuse is counted: a static snapshot grants older skills more exposure, self-copies do not show cross-owner reuse, and bulk collectors inflate apparent adoption. The text carries information beyond size and the measured origin context, suggesting that natural-language instructions warrant explicit metrics in studies of software reuse. The moderate AUC and low precision constrain applications to exploratory ranking or review prioritization, rather than automatic recommendations. A copy is not evidence that an agent loaded the file, solved a task, or benefited from its instructions.
+
+Several limitations affect the outcome. The sample includes only texts with a non-aggregator occurrence and enough follow-up; deleted and inaccessible copies are missing. An origin owner is the owner of the earliest observed copy, not a verified author; account boundaries do not necessarily identify people. Exact hashes miss adapted copies. File history limited to 500 path-touching commits, repository creation bounds, and rewritten histories can misdate arrivals. The 100-skill threshold approximates bulk collection, although alternative thresholds preserve the predictive result. Shared templates or installation tools may account for some textual association. Snapshot repository metadata may include changes made after $T_0$, so incremental comparisons are descriptive and may reflect later popularity or maintenance. Finally, selecting three finalists from default models could overlook an algorithm that benefits more from tuning. No observational association here identifies a causal writing strategy \cite{shmueli2010explain}.
+
+\section{Ethical Considerations}
+The analysis concerns public repositories but their owners may be identifiable. Owner identifiers are used only to define cross-owner copies and disjoint evaluation groups; public replication data should remove or pseudonymize personal identifiers and exclude skill contents whose repository licenses do not authorize redistribution. The model may encode visibility and template distribution rather than merit. Its false-positive rate and lack of validation against actual use make automatic judgments about developers or skill quality inappropriate. The study reports aggregate findings, and any shared artifact must be checked for identifying paths, histories, and account names before release.
+
+\section{Conclusion}
+In GitSkills, measurable properties of an agent skill's text precede and moderately predict exact copying by another repository owner. A 22-attribute logistic model reached ROC AUC 0.645 on unseen owners and added 0.066 AUC to the planned, retrospective repository control. A later popularity control also gained from text. Surface-form writing attributes supplied most of the signal, but lexical diversity is strongly entangled with length. Future studies should trace edited copies, distinguish installations from manual reuse, and test actual agent use before drawing claims about skill quality.
+
+\section*{Acknowledgment}
+Claude Code assisted with research code and an earlier draft \cite{claude_code}; ChatGPT assisted with drafting and revising the abstract and all sections of this manuscript, including the literature review and bibliography \cite{chatgpt}. The authors are responsible for checking the code, sources, results, and final text.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+\end{document}
